@@ -1,0 +1,25 @@
+{
+  "deals_78_completed": 100000,
+  "tables_5player_completed": 600000,
+  "matchups_completed": 3000000,
+  "total_partitions_inspected": 1427025600000,
+  "total_cluster_sum": 151258.20000000007,
+  "total_cluster_sq_sum": 229009.45333333284,
+  "ev_legs_per_player": 1.512582,
+  "ci95_cluster_robust_per_player": 0.00029006851849842604,
+  "ev_legs_per_table15": 7.56291,
+  "legs_won_per_player_hist": [
+    343827,
+    1140231,
+    1150311,
+    365631
+  ],
+  "table_players_beaten_hist": [
+    71481,
+    107368,
+    119302,
+    117667,
+    103941,
+    80241
+  ]
+}
