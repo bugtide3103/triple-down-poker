@@ -118,7 +118,7 @@ def MinCat(leg, cat):
 _ORDER_TEXT = {(3, 2, 1): "make Leg 3 as strong as possible, then Leg 2",
                (2, 1, 3): "use the lowest cards in Leg 3 that keep its type, make Leg 2 as strong as possible, then Leg 1",
                (1, 2, 3): "make Leg 1 as strong as possible, then Leg 2",
-               # orders used by the actions found in actions_generation (step 2e)
+               # orders used by the actions found in archive/actions_generation (step 2e)
                (1, 3, 2): "make Leg 1 as strong as possible, then Leg 3, then Leg 2",
                (3, 1, 2): "make Leg 3 as strong as possible, then Leg 1, then Leg 2",
                (2, 3, 1): "make Leg 2 as strong as possible, then Leg 3, then Leg 1"}

@@ -10,6 +10,8 @@ Each round:
                 a shallow weighted decision tree picks the sub-group where it helps;
        refit  - an existing exception's condition re-fitted by the tree (backfitting);
        drop   - an existing exception removed;
+       swap   - an existing exception replaced by another action at any slot (exchange
+                move: lets a full list trade a weak exception for a better one);
   3. the candidates are played head-to-head against a player who has re-computed
      his best response to the new rule (screening alone can be badly optimistic),
      and the best one is kept only if the paired t-test beats a
@@ -52,7 +54,7 @@ ACTIONS = [
      Constraint(min_cat={2: STRAIGHT}, best_l3_cat=True), (2, 1, 3)),
     ("Leg 3 cheap, keep two pair in Leg 2", [("base_l1_cat", "==", HIGH), ("base_l2_cat", ">=", TWO_PAIR)],
      Constraint(min_cat={2: TWO_PAIR}, best_l3_cat=True), (2, 1, 3)),
-    # generated and validated in actions_generation (step 2e): the 4 new exceptions of its candidate rule.
+    # generated and validated in archive/actions_generation (step 2e): the 4 new exceptions of its candidate rule.
     # No base condition: the base-condition step found no category range worth cutting; the tree sets it.
     ("Two pair+ in Leg 2, flush+ in Leg 3, Leg 1 strong", [],
      Constraint(min_cat={2: TWO_PAIR, 3: FLUSH}), (1, 2, 3)),
@@ -184,8 +186,10 @@ def _slots(n, positions):
     return list(range(n + 1))
 
 
-def _candidates(disc, F_screen, current, max_exceptions, positions, backfit, max_depth, min_leaf):
-    """[(new exception list, change, screening gain per hand)] with a positive screening gain."""
+def _candidates(disc, F_screen, current, max_exceptions, positions, backfit, max_depth, min_leaf, swap=False):
+    """[(new exception list, change, screening gain per hand)] with a positive screening gain.
+    swap: also try replacing each kept exception by any action at any slot (an exchange move,
+    so a full list can still trade a weak exception for a better one; the tree sets the condition)."""
     actions = {a[0]: a for a in ACTIONS}
     out = []
     if len(current) < max_exceptions:
@@ -202,26 +206,43 @@ def _candidates(disc, F_screen, current, max_exceptions, positions, backfit, max
                 r = refine(disc, F_screen, rest, *actions[old.name], max_depth=max_depth, min_leaf=min_leaf, pos=j)
                 if r and str(r[0]) != str(old):
                     out.append((rest[:j] + [r[0]] + rest[j:], f"refit #{j + 1} {old.name}"))
+    if swap:
+        for j, old in enumerate(current):
+            rest = current[:j] + current[j + 1:]
+            for a in ACTIONS:
+                for pos in _slots(len(rest), positions):
+                    if a[0] == old.name and pos == j:
+                        continue                       # same action, same slot: that is a refit
+                    r = refine(disc, F_screen, rest, *a, max_depth=max_depth, min_leaf=min_leaf, pos=pos)
+                    if r:
+                        out.append((rest[:pos] + [r[0]] + rest[pos:],
+                                    f"swap #{j + 1} {old.name} -> {a[0]} at #{pos + 1}"))
+    seen, unique = {str(current)}, []
+    for new, change in out:                            # different moves can build the same list
+        if str(new) not in seen:
+            seen.add(str(new))
+            unique.append((new, change))
     base = objective(disc.apply(current)[0], F_screen).sum()
     scored = [(new, change, (objective(disc.apply(new)[0], F_screen).sum() - base) / len(disc.hands))
-              for new, change in out]
+              for new, change in unique]
     return [c for c in scored if c[2] > 0]
 
 
-def search(n_games=500_000, n_cdf=100_000, n_disc=200_000, max_exceptions=4, top_k=None,
+def search(n_games=500_000, n_cdf=100_000, n_disc=200_000, max_exceptions=5, top_k=None,
            alpha=0.05, seed=2, workers=1, log=print, checkpoint=None, resume=True, on_keep=None,
-           F_bench=None, max_depth=2, min_leaf=300, positions="all", backfit=True, max_steps=None):
+           F_bench=None, max_depth=2, min_leaf=300, positions="all", backfit=True, swap=True, max_steps=None):
     """on_keep(exceptions) is called every time a change is kept (e.g. to save the rule).
     F_bench (Step 1's F_player_le) adds the benchmark; without it there is no regret curve.
     top_k: head-to-head only the top_k candidates by screening gain (None = all of them).
     positions: slots an exception may be added at ("all", "ends" = first or last, "last").
     backfit: also try re-fitting or dropping each kept exception every round.
+    swap: also try replacing each kept exception by another action (exchange search for the best set).
     max_steps: cap on kept changes (default 3 * max_exceptions)."""
     if positions not in POSITIONS:
         raise ValueError(f"positions must be one of {POSITIONS}")
     max_steps = 3 * max_exceptions if max_steps is None else max_steps
     bench_key = None if F_bench is None else hashlib.sha1(np.ascontiguousarray(F_bench).tobytes()).hexdigest()
-    key = ("br-screen-v2", bench_key, n_games, n_cdf, n_disc, seed, max_depth, min_leaf, positions, backfit,
+    key = ("br-screen-v3", bench_key, n_games, n_cdf, n_disc, seed, max_depth, min_leaf, positions, backfit, swap,
            tuple(a[0] for a in ACTIONS), tuple(FEATURES))
     state = _load_checkpoint(checkpoint, key, log) if resume else None
     cached = state["greedy"] if state else {}
@@ -268,7 +289,7 @@ def search(n_games=500_000, n_cdf=100_000, n_disc=200_000, max_exceptions=4, top
     current, W_cur = list(history[-1]["exceptions"]), history[-1]["W"]
     while not state["done"] and len(history) - 1 < max_steps:
         F_screen = cdf_le(history[-1]["pl"])  # the player who best-responds to the current rule
-        cands = _candidates(disc, F_screen, current, max_exceptions, positions, backfit, max_depth, min_leaf)
+        cands = _candidates(disc, F_screen, current, max_exceptions, positions, backfit, max_depth, min_leaf, swap)
         cands = sorted(cands, key=lambda c: -c[2])[:top_k]
         if not cands:
             log("no candidate with positive gain; stop")

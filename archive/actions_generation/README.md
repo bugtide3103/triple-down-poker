@@ -46,7 +46,7 @@ Ràng buộc kiểu "Leg 3 *không quá* X" không đóng lên trên nên cố �
 | `rule_candidate.pkl/.txt` | Luật ứng viên (không ghi đè luật của bước 2) |
 | `summary.json`, `generate.log` | Tổng hợp, log có giờ |
 
-Đưa action mới vào bước 2: trong `02_search.ipynb`, trước `search.search(...)`:
+Đưa action mới vào bước 2: trong `search.ipynb`, trước `search.search(...)`:
 ```python
 import pickle
 from tdp import search

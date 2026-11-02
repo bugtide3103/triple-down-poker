@@ -2,7 +2,7 @@
 
   python main.py "Ks Kd Kc 9h 9s 8s 8d 8c 4h 4d 7c 5h 2s"
 
-The pipeline itself runs in the notebooks 01_benchmark -> 02_search -> 03_br_checks -> 04_score.
+The pipeline itself runs in the notebooks search.ipynb -> score.ipynb (optional: archive/01_benchmark, archive/03_br_checks).
 """
 import sys
 

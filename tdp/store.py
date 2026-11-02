@@ -80,7 +80,7 @@ def load_rule():
             with open(path, "rb") as f:
                 return pickle.load(f), path
     from .rules import HouseWay, two_full_houses
-    return HouseWay([two_full_houses(max_kicker=13)]), "fallback rule (run 02_search first)"
+    return HouseWay([two_full_houses(max_kicker=13)]), "fallback rule (run search.ipynb first)"
 
 
 def load_eq():

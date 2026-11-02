@@ -4,7 +4,7 @@ Code cho lời giải trong doc "Triple Down Poker — Lời giải House Way". 
 
 ## Lời giải hiện tại
 
-House Way = luật tham lam + 4 ngoại lệ, xét theo thứ tự, ngoại lệ đầu tiên khớp thì dùng
+House Way = luật tham lam + 5 ngoại lệ, xét theo thứ tự, ngoại lệ đầu tiên khớp thì dùng
 (`results/02_search/rule.txt`):
 
 ```
@@ -13,35 +13,41 @@ Luật gốc (greedy): Leg 3 = tay 5 lá mạnh nhất từ 13 lá; Leg 2 = tay 
 Ngoại lệ 1. Straight+ in Leg 2, Leg 1 strong
    IF greedy Leg 2 ≤ thùng VÀ greedy Leg 1 là mậu thầu
    THEN Leg 2 ≥ sảnh; trong đó Leg 1 mạnh nhất, rồi Leg 3, rồi Leg 2.
-Ngoại lệ 2. Two pair+ in Leg 2, flush+ in Leg 3, Leg 1 strong
-   IF lá lẻ cao thứ hai ≥ 10 VÀ greedy Leg 2 ≤ sảnh
+Ngoại lệ 2. Leg 3 cheap, pair to Leg 1                                    (mới)
+   IF greedy Leg 1 là mậu thầu VÀ số đôi ≤ 3 VÀ lá lẻ cao nhất ≤ K
+   THEN Leg 3 giữ loại tay tốt nhất 13 lá làm được VÀ Leg 1 ≥ đôi; trong đó Leg 3 dùng lá thấp nhất
+        vẫn giữ loại tay, Leg 2 mạnh nhất, rồi Leg 1.
+Ngoại lệ 3. Two pair+ in Leg 2, flush+ in Leg 3, Leg 1 strong             (điều kiện mới)
+   IF greedy Leg 1 là mậu thầu VÀ số đôi ≤ 4
    THEN Leg 2 ≥ thú VÀ Leg 3 ≥ thùng; trong đó Leg 1 mạnh nhất, rồi Leg 2.
-Ngoại lệ 3. Leg 1 strong, then Leg 3
+Ngoại lệ 4. Leg 1 strong, then Leg 3
    IF greedy Leg 3 ≤ thùng VÀ greedy Leg 1 là mậu thầu
    THEN Leg 1 mạnh nhất, rồi Leg 3, rồi Leg 2.
-Ngoại lệ 4. Leg 3 keeps its type, Leg 1 strong   (luôn áp dụng được: bắt mọi tay còn lại)
+Ngoại lệ 5. Leg 3 keeps its type, Leg 1 strong   (luôn áp dụng được: bắt mọi tay còn lại)
    THEN Leg 3 giữ loại tay tốt nhất 13 lá làm được; trong đó Leg 1 mạnh nhất, rồi Leg 2.
 ```
 
-Cả 4 action do `actions_generation` tìm ra. Điều kiện và vị trí do `02_search` chọn.
+So với luật 4 ngoại lệ trước: thêm ngoại lệ 2, và ngoại lệ "Two pair+ … flush+" đổi điều kiện (trước là
+"lá lẻ cao thứ hai ≥ 10 VÀ greedy Leg 2 ≤ sảnh"). Ba ngoại lệ còn lại giữ nguyên. Các action lấy từ `ACTIONS` trong
+`tdp/search.py` (một phần do `archive/actions_generation` tìm ra); điều kiện do cây quyết định trong `search.ipynb` chọn.
 
-### Kết quả (`04_score`: 500k ván, CDF từ 1M tay, seed 7)
+### Kết quả (`search.ipynb`: 100k ván, CDF từ 100k tay, seed 0)
 
-| Nhà cái | Đối thủ | E[W] (leg/ván) | Tỉ lệ thắng leg |
-|---|---|---|---|
-| Greedy (không ngoại lệ) | BR với greedy | 1.023 | 34.1% |
-| **House Way hiện tại** | **BR với House Way** | **1.421** (CI 1.418–1.423) | **47.4%** |
-| House Way hiện tại | Người chơi equilibrium | 1.426 | 47.5% |
-| Optimal dealer (xếp tùy ý, BR với người chơi equilibrium) | BR với chính nó | 1.505 | 50.2% |
-| Giá trị trò chơi (bước 1, fictitious play) | – | 1.509–1.513 | ≈ 50.3% |
+Mọi luật đều đấu với người chơi BR đã thích nghi lại với chính luật đó, trên **cùng** 100k ván:
 
-- **Regret** so với optimal: 0.084 leg/ván (CI 0.083–0.086). Luật 4 dòng lấy lại **83%** khoảng cách greedy → optimal.
-- **Từng leg** (nhà cái thắng): Leg 1 42.6%, Leg 2 50.8%, Leg 3 48.7%.
-- **Số leg thắng** P(W = 0/1/2/3): 13.8% / 39.7% / 37.1% / 9.4%.
-- **Tỉ lệ thắng theo ván** (thắng ≥ 2/3 leg, 500k ván): nhà cái **46.5%**, người chơi 53.5%.
-  Chống người chơi equilibrium: 46.8%. Optimal dealer: 50.2%.
-- **Tỉ lệ tay dùng**: ngoại lệ 1 30.9%, 2 20.6%, 3 19.5%, 4 29.0%; luật gốc 0% (ngoại lệ 4 bắt hết phần còn lại,
-  nhưng nó vẫn dùng greedy làm điểm tham chiếu cho các điều kiện).
+| Nhà cái | E[W] (leg/ván) | 95% CI | Tỉ lệ thắng leg | P(W ≥ 2) |
+|---|---|---|---|---|
+| Greedy (không ngoại lệ) | 1.030 | 1.025–1.035 | 34.3% | 27.3% |
+| Luật 4 ngoại lệ trước (bước 4 bên dưới) | 1.423 | 1.418–1.429 | 47.4% | – |
+| **House Way hiện tại (5 ngoại lệ)** | **1.431** | **1.426–1.436** | **47.7%** | **47.2%** |
+
+- **So với luật 4 ngoại lệ: +0.008 leg/ván.** Hai thay đổi đều qua kiểm định cặp (t = 6.4 và 4.7, ngưỡng Bonferroni ≈ 3).
+- **Số leg thắng** P(W = 0/1/2/3): 13.7% / 39.1% / 37.6% / 9.6%.
+- **Regret** so với cách xếp tốt nhất chống chính người chơi BR này: 0.083 leg/ván.
+- Tham khảo: lần chấm trước của luật 4 ngoại lệ (`score.ipynb`, 500k ván, CDF 1M tay, seed 7) là 1.421; optimal dealer
+  1.505; giá trị trò chơi 1.509–1.513.
+- **Chưa chấm lại bằng `score.ipynb`.** Số trên đo trên cùng các ván mà tìm kiếm dùng để chọn luật nên hơi lạc quan;
+  cần chạy `score.ipynb` (seed mới) cho cả hai luật để có số nộp.
 
 **Đọc 47% thế nào:** đây là tỉ lệ thắng **từng leg** chống người chơi giỏi nhất có thể (biết luật và khai thác nó).
 Ngay cả nhà cái tối ưu, không bị giới hạn bởi luật đơn giản, cũng chỉ đạt ~50%: trò chơi gần như cân bằng, dù nhà cái
@@ -50,16 +56,23 @@ sẽ cao hơn.
 
 ### Quá trình tìm (`results/02_search/regret_curve.csv`)
 
-| Bước | Thay đổi | E[W] | Regret |
-|---|---|---|---|
-| 0 | greedy | 1.023 | 0.480 |
-| 1 | thêm "Leg 3 keeps its type, Leg 1 strong" | 1.255 | 0.249 |
-| 2 | thêm "Straight+ in Leg 2, Leg 1 strong" ở vị trí 1 | 1.371 | 0.133 |
-| 3 | thêm "Leg 1 strong, then Leg 3" ở vị trí 2 | 1.399 | 0.105 |
-| 4 | thêm "Two pair+ in Leg 2, flush+ in Leg 3, Leg 1 strong" ở vị trí 2 | 1.420 | 0.084 |
+| Bước | Thay đổi | E[W] | dV | t |
+|---|---|---|---|---|
+| 0 | greedy | 1.030 | | |
+| 1 | thêm "Leg 3 keeps its type, Leg 1 strong" | 1.256 | +0.226 | 100.9 |
+| 2 | thêm "Straight+ in Leg 2, Leg 1 strong" ở vị trí 1 | 1.376 | +0.120 | 76.9 |
+| 3 | thêm "Leg 1 strong, then Leg 3" ở vị trí 2 | 1.405 | +0.029 | 21.5 |
+| 4 | thêm "Two pair+ in Leg 2, flush+ in Leg 3, Leg 1 strong" ở vị trí 2 (= luật 4 ngoại lệ cũ) | 1.423 | +0.019 | 14.2 |
+| 5 | thêm "Leg 3 cheap, pair to Leg 1" ở vị trí 2 | 1.428 | +0.005 | 6.4 |
+| 6 | chọn lại điều kiện của "Two pair+ in Leg 2, flush+ in Leg 3, Leg 1 strong" | 1.431 | +0.003 | 4.7 |
 
-Mỗi bước được kiểm định chống người chơi BR đã thích nghi lại với luật mới (t ≥ 35). Tìm kiếm dừng vì chạm
-`MAX_EXCEPTIONS = 4`, khi bước cuối vẫn còn lãi +0.021. Tăng giới hạn này có thể giảm regret thêm, đổi lại luật dài hơn.
+Mỗi vòng, ứng viên gồm: **thêm** một action ở mọi vị trí, **chọn lại điều kiện** (refit) hoặc **bỏ** một ngoại lệ,
+và **đổi** (swap) một ngoại lệ lấy action khác ở bất kỳ vị trí nào, để khi đã đủ `MAX_EXCEPTIONS` vẫn có thể thay ngoại lệ
+yếu bằng ngoại lệ tốt hơn. Điều kiện của mỗi ngoại lệ do cây quyết định nông (`MAX_DEPTH = 2`, `MIN_LEAF = 300`) chọn.
+Ứng viên chỉ được giữ nếu thắng kiểm định cặp chống người chơi BR đã thích nghi lại với luật mới.
+Với `MAX_EXCEPTIONS = 5`, tìm kiếm dừng vì không còn ứng viên nào có lợi (kể cả swap), không phải vì chạm giới hạn.
+Phần regret còn lại rải rác (nhóm lớn nhất chỉ 0.004 leg/ván, `results/02_search/regret_groups.csv`) và cần action
+mới mà 10 action hiện có không tạo ra được.
 
 ## Chạy trên VS Code
 
@@ -69,20 +82,21 @@ Mỗi bước được kiểm định chống người chơi BR đã thích nghi
    python -m venv .venv
    .venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
    pip install -r requirements.txt
-   python -m pytest tests          # ~30 giây
+   python -m pytest tests          # ~2 phút
    ```
-3. Mở từng notebook theo thứ tự, chọn kernel `.venv`, rồi bấm **Run All**:
+3. Mở notebook, chọn kernel `.venv`, rồi bấm **Run All**: `search.ipynb` trước, rồi `score.ipynb`.
+   Các notebook trong `archive/` không bắt buộc.
 
 | Notebook | Nội dung | Kết quả lưu vào |
 |---|---|---|
-| `01_benchmark.ipynb` | Fictitious play trên pool tay cố định → người chơi equilibrium (đối thủ phụ) và rule "optimal" (trần để đo regret). Không bắt buộc. | `results/01_benchmark/` |
-| `02_search.ipynb` | Luật tham lam + ngoại lệ. Mỗi vòng thử thêm ngoại lệ ở mọi vị trí, chọn lại điều kiện hoặc bỏ ngoại lệ cũ; mọi ứng viên được kiểm định chống người chơi BR đã thích nghi lại. Có checkpoint. | `results/02_search/` (`rule.pkl`, `rule.txt` là luật nộp) |
-| `02c_check_exception.ipynb` | Kiểm tra cơ chế: ngoại lệ hiện tại có làm hại nhóm tay nào không. | `results/02c_exception_check/` |
-| `actions_generation/generate_actions.ipynb` | Bước 2e: sinh action có cơ sở (DSL ngưỡng leg + thứ tự ưu tiên, tổng hợp ngược từ regret, chọn tập, kiểm định). Action tìm được được thêm vào `ACTIONS` để `02_search` dùng. Bản `_from_greedy` chạy lại từ greedy, không dựa vào action có sẵn. Xem `actions_generation/README.md`. | `results/02e_actions_generation*/` |
-| `03_br_checks.ipynb` | BR mô phỏng sát BR thật đến đâu: nhiễu CDF theo `n_cdf`, và lợi thế của người chơi biết việc rút bài khỏi shoe. | `results/03_br_checks/` |
-| `04_score.ipynb` | Kết quả nộp: E[W], tỉ lệ thắng từng leg, P(thắng 0/1/2/3 leg), tỉ lệ tay dùng từng ngoại lệ, regret so với optimal. | `results/04_score/` |
+| `search.ipynb` | Luật tham lam + tối đa `MAX_EXCEPTIONS = 5` ngoại lệ. Mỗi vòng thử thêm ngoại lệ ở mọi vị trí, chọn lại điều kiện, bỏ, hoặc đổi (`SWAP`) ngoại lệ cũ; mọi ứng viên được kiểm định chống người chơi BR đã thích nghi lại. Có checkpoint. | `results/02_search/` (`rule.pkl`, `rule.txt` là luật nộp) |
+| `score.ipynb` | Kết quả nộp: E[W], tỉ lệ thắng từng leg, P(thắng 0/1/2/3 leg), tỉ lệ tay dùng từng ngoại lệ, regret so với optimal. | `results/04_score/` |
+| `archive/01_benchmark.ipynb` | Fictitious play trên pool tay cố định → người chơi equilibrium (đối thủ phụ) và rule "optimal" (trần để đo regret). Không bắt buộc; thiếu nó thì `search.ipynb` chạy không có benchmark. | `results/01_benchmark/` |
+| `archive/02c_check_exception.ipynb` | Kiểm tra cơ chế: ngoại lệ hiện tại có làm hại nhóm tay nào không. | `results/02c_exception_check/` |
+| `archive/03_br_checks.ipynb` | BR mô phỏng sát BR thật đến đâu: nhiễu CDF theo `n_cdf`, và lợi thế của người chơi biết việc rút bài khỏi shoe. | `results/03_br_checks/` |
+| `archive/actions_generation/generate_actions.ipynb` | Bước 2e: sinh action có cơ sở (DSL ngưỡng leg + thứ tự ưu tiên, tổng hợp ngược từ regret, chọn tập, kiểm định). Action tìm được được thêm vào `ACTIONS` để `search.ipynb` dùng. Bản `_from_greedy` chạy lại từ greedy, không dựa vào action có sẵn. Xem `archive/actions_generation/README.md`. | `results/02e_actions_generation*/` |
 
-Mỗi notebook có một ô tham số ở đầu (`N_GAMES`, `N_CDF`, `WORKERS`, ...). Mọi bước đều ghi log có giờ (`*.log`) cạnh kết quả.
+Mỗi notebook có một ô tham số ở đầu (`N_GAMES`, `N_CDF`, `N_DISC`, `WORKERS`, ...; mặc định 100k ván/tay). Mọi bước đều ghi log có giờ (`*.log`) cạnh kết quả.
 Nếu thiếu RAM, giảm `WORKERS` hoặc `N_GAMES`. Kiểm tra nhanh toàn bộ pipeline với kích thước tí hon:
 `TDP_SMOKE=1 TDP_RESULTS=<thư mục tạm>` (biến môi trường) trước khi chạy notebook.
 
@@ -110,14 +124,14 @@ Lá bài: `As Kd Tc 2h` (T = 10, chất `s h d c`); lá lặp lại trong chuỗ
 | `tdp/fronts.py` | Biên Pareto và best response nhanh |
 | `tdp/sim.py` | CDF từng leg, `BestResponse`, fictitious play |
 | `tdp/oracle.py` | Double oracle (LP) cho benchmark, hội tụ nhanh hơn fictitious play |
-| `actions_generation/` | DSL action, engine tính action trên biên Pareto, tổng hợp và chọn action |
-| `tdp/rules.py`, `tdp/search.py`, `tdp/discover.py` | Luật tham lam + ngoại lệ `IF điều kiện THEN ràng buộc leg`, tìm kiếm từng bước có kiểm định |
+| `archive/actions_generation/` | DSL action, engine tính action trên biên Pareto, tổng hợp và chọn action |
+| `tdp/rules.py`, `tdp/search.py`, `tdp/discover.py` | Luật tham lam + ngoại lệ `IF điều kiện THEN ràng buộc leg`, tìm kiếm từng bước có kiểm định (thêm / refit / bỏ / swap), nhóm regret |
 | `tdp/checks.py` | Đo nhiễu CDF và hiệu ứng rút bài |
 | `tdp/evaluate.py` | Thống kê và lần chấm điểm cuối |
 | `tdp/store.py`, `tdp/parallel.py` | Đường dẫn kết quả, log; chạy song song |
 
-Thêm ngoại lệ mới: chạy `actions_generation/generate_actions.ipynb` rồi thêm action tìm được vào `ACTIONS` trong
-`tdp/search.py` và chạy lại `02_search`. Các notebook chẩn đoán cũ (`02b_diagnose`, `02d_action_ceiling`) nằm trong `archive/`. Feature mới cho điều kiện: thêm vào cuối `FEATURES`
+Thêm ngoại lệ mới: chạy `archive/actions_generation/generate_actions.ipynb` rồi thêm action tìm được vào `ACTIONS` trong
+`tdp/search.py` và chạy lại `search.ipynb`. Các notebook chẩn đoán cũ (`02b_diagnose`, `02d_action_ceiling`) nằm trong `archive/`. Feature mới cho điều kiện: thêm vào cuối `FEATURES`
 trong `tdp/rules.py` để các luật đã lưu vẫn chạy.
 
 ## Giả định
