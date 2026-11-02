@@ -6,7 +6,6 @@ import numpy as np
 
 DECK_SIZE = 104
 HAND_SIZE = 13
-MAX_PLAYERS = 5      # a dealer plays 1..5 players; 6 hands = 78 of the 104 cards
 RANK_CHARS = "23456789TJQKA"
 SUIT_CHARS = "shdc"
 
@@ -31,26 +30,6 @@ def deal(rng, n, hands_per_deal=1, chunk=50_000):
         e = min(n, s + chunk)
         out[s:e] = rng.random((e - s, DECK_SIZE)).argsort(axis=1)[:, :k]
     return out.reshape(n, hands_per_deal, HAND_SIZE)
-
-
-def check_players(n_players):
-    """n_players must be an int in 1..MAX_PLAYERS."""
-    if isinstance(n_players, bool) or not isinstance(n_players, (int, np.integer))             or not 1 <= n_players <= MAX_PLAYERS:
-        raise ValueError(f"n_players must be an integer from 1 to {MAX_PLAYERS}, got {n_players!r}")
-    return int(n_players)
-
-
-def deal_table(rng, n, n_players=1, chunk=50_000):
-    """n games at one table: the dealer and n_players players, all dealt from one shoe.
-
-    Returns dealer hands (n, 13) and player hands (n, n_players, 13). Each player
-    plays the dealer on his own (legs are scored dealer vs that player only); the
-    others only matter through the cards they take from the shoe. With
-    n_players=1 this is exactly deal(rng, n, 2), so one-player results are unchanged.
-    """
-    k = check_players(n_players)
-    games = deal(rng, n, 1 + k, chunk)
-    return games[:, 0], games[:, 1:]
 
 
 def parse(text):

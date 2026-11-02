@@ -33,19 +33,6 @@ def step_dir(step):
     return path
 
 
-FRONTS_CACHE = os.path.join(RESULTS, "fronts_cache")
-
-
-def enable_fronts_cache(path=None):
-    """Cache Pareto fronts on disk (results/fronts_cache/ by default): a pool with the
-    same hands (same seed and size) is loaded instead of rebuilt. Delete the folder
-    to free the space (~70 MB per 100k hands)."""
-    from . import fronts
-    fronts.CACHE_DIR = path or FRONTS_CACHE
-    os.makedirs(fronts.CACHE_DIR, exist_ok=True)
-    return fronts.CACHE_DIR
-
-
 class Tee:
     """log(...) that prints and appends a timestamped line to a file, flushed at once."""
 
