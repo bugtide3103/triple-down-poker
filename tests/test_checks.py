@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from tdp.cards import parse
 from tdp.checks import card_removal, cdf_noise, removal_weights, type_counts
@@ -16,9 +17,11 @@ def test_removal_weights():
     assert np.allclose(removal_weights(dealer, player), [0, 0, 0.25, 1])
 
 
-def test_checks_run():
+@pytest.mark.parametrize("player_goal", ["legs", "game"])
+def test_checks_run(player_goal):
     rule = HouseWay()
-    rows = cdf_noise(rule, n_games=150, sizes=(100, 300), seed=1, log=lambda *a: None)
-    assert [r["n_cdf"] for r in rows] == [100, 300] and rows[-1]["dE[W]_vs_largest"] == 0
-    out = card_removal(rule, n_player=5, n_dealer=400, seed=1, log=lambda *a: None)
-    assert out["in_sample"]["gain_legs_per_hand"] >= 0 and 0 <= out["share_changed"] <= 1
+    rows = cdf_noise(rule, n_games=150, sizes=(100, 300), seed=1, log=lambda *a: None, player_goal=player_goal)
+    assert [r["n_cdf"] for r in rows] == [100, 300] and rows[-1]["d_vs_largest"] == 0
+    assert 0 <= rows[0]["P(W>=2)"] <= 1
+    out = card_removal(rule, n_player=5, n_dealer=400, seed=1, log=lambda *a: None, player_goal=player_goal)
+    assert out["in_sample"]["gain_per_hand"] >= -1e-12 and 0 <= out["share_changed"] <= 1

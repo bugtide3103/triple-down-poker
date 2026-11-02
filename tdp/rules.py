@@ -9,13 +9,16 @@ import operator
 import numpy as np
 
 from .arrange import choose
-from .strength import CAT_NAMES, FULL_HOUSE, HIGH, LEVEL_CAT, LEVEL_K1, PAIR
+from .cards import RANK_CHARS
+from .strength import (CAT_NAMES, FIVE_KIND, FLUSH, FULL_HOUSE, HIGH, LEVEL_CAT, LEVEL_K1, PAIR, QUADS,
+                       STRAIGHT, STRAIGHT_FLUSH, TRIPS, TWO_PAIR)
 
 # new features go at the end: a pickled Cond looks features up by name, so old rules keep working
 FEATURES = ["n_pairs", "n_trips", "n_quads", "n_five", "top_pair", "top_trips",
             "max_suit", "longest_run", "top_single", "second_single",
             "base_l1_cat", "base_l2_cat", "base_l3_cat", "base_l1_top",
-            "second_pair", "low_pair", "n_flush_suits"]
+            "second_pair", "low_pair", "n_flush_suits",
+            "base_l2_top", "base_l3_top", "n_singles", "second_suit"]
 
 
 def features(ranks, suits, base_levels):
@@ -43,6 +46,7 @@ def features(ranks, suits, base_levels):
         LEVEL_CAT[base_levels[:, 0]], LEVEL_CAT[base_levels[:, 1]], LEVEL_CAT[base_levels[:, 2]],
         LEVEL_K1[base_levels[:, 0]],
         top_rank(cnt >= 2, 1), np.where(low == 99, 0, low), (suit_cnt >= 5).sum(1),
+        LEVEL_K1[base_levels[:, 1]], LEVEL_K1[base_levels[:, 2]], (cnt == 1).sum(1), np.sort(suit_cnt, axis=1)[:, -2],
     ], axis=1)
 
 
@@ -57,8 +61,11 @@ _FEATURE_TEXT = {
     "base_l1_top": "top card of greedy Leg 1",
     "second_pair": "second highest pair", "low_pair": "lowest pair",
     "n_flush_suits": "number of suits with 5 or more cards",
+    "base_l2_top": "top rank of greedy Leg 2", "base_l3_top": "top rank of greedy Leg 3",
+    "n_singles": "number of ranks held once", "second_suit": "cards in the second longest suit",
 }
-_RANK_FEATURES = {"top_pair", "top_trips", "top_single", "second_single", "base_l1_top", "second_pair", "low_pair"}
+_RANK_FEATURES = {"top_pair", "top_trips", "top_single", "second_single", "base_l1_top", "second_pair", "low_pair",
+                  "base_l2_top", "base_l3_top"}
 _OP_TEXT = {"==": "is", "<=": "is at most", ">=": "is at least", "<": "is below", ">": "is above"}
 
 
@@ -115,13 +122,127 @@ def MinCat(leg, cat):
     return Constraint(min_cat={leg: cat})
 
 
+def cat_floor(cat):
+    """Lowest level of category `cat` (levels are sorted by category first)."""
+    return int(np.flatnonzero(LEVEL_CAT >= cat)[0])
+
+
+def high_floor(rank):
+    """Lowest level that is an r-high or better (any pair or better counts too)."""
+    return rank_floor(HIGH, rank)
+
+
+def rank_floor(cat, rank):
+    """Lowest level of category `cat` whose top comparison rank is >= rank, so every
+    level from it up is "a <cat> of <rank> or better" (levels sort by category, then
+    by that rank): high_floor = rank_floor(HIGH, r), pair of r = rank_floor(PAIR, r)."""
+    return int(np.flatnonzero((LEVEL_CAT > cat) | ((LEVEL_CAT == cat) & (LEVEL_K1 >= rank)))[0])
+
+
+class GenConstraint(Constraint):
+    """Constraint plus "Leg 1 holds a <rank> or better" (l1_min_top, A = 14) and
+    "Leg 1 is at least a pair of <rank>" (l1_min_pair): the constraint of the earlier
+    action generator, kept so saved rules still load and run (new rules use LegFloors).
+    Both are level floors, so the set of allowed settings stays upward closed."""
+
+    def __init__(self, min_cat=None, best_l3_cat=False, l1_min_top=None, l1_min_pair=None):
+        super().__init__(min_cat, best_l3_cat)
+        self.l1_min_top = l1_min_top
+        self.l1_min_pair = l1_min_pair
+
+    def __setstate__(self, state):          # pickles from before l1_min_pair existed
+        self.__dict__.update({"l1_min_pair": None, **state})
+
+    def __call__(self, l1, l2, l3):
+        ok = super().__call__(l1, l2, l3)
+        if self.l1_min_top:
+            ok &= l1 >= high_floor(self.l1_min_top)
+        if self.l1_min_pair:
+            ok &= l1 >= rank_floor(PAIR, self.l1_min_pair)
+        return ok
+
+    def __str__(self):
+        parts = [super().__str__()] if (self.min_cat or self.best_l3_cat) else []
+        if self.l1_min_top:
+            r = RANK_CHARS[self.l1_min_top - 2]
+            parts.append(f"Leg 1 holds {'an' if r in 'A8' else 'a'} {r} or better (or a pair)")
+        if self.l1_min_pair:
+            parts.append(f"Leg 1 is at least a pair of {RANK_CHARS[self.l1_min_pair - 2]}s")
+        return " and ".join(parts)
+
+
+def floor_level(cat, rank=None):
+    """Lowest level of "a <cat> of <rank> or better" (rank None: any <cat>)."""
+    return cat_floor(cat) if rank is None else rank_floor(cat, rank)
+
+
+def floor_text(cat, rank=None):
+    """'a pair of 9s', 'an A-high', 'a flush, K-high or better', ..."""
+    if rank is None:
+        return f"a {CAT_NAMES[cat]}"
+    r = RANK_CHARS[rank - 2]
+    plural = "Ts" if r == "T" else f"{r}s"
+    article = "an" if r in "A8" else "a"
+    if cat == HIGH:
+        return f"{article} {r}-high"
+    if cat == PAIR:
+        return f"a pair of {plural}"
+    if cat == TWO_PAIR:
+        return f"two pair, {plural} up"
+    if cat == TRIPS:
+        return f"trips of {plural}"
+    if cat in (STRAIGHT, FLUSH, STRAIGHT_FLUSH):
+        return f"{article} {r}-high {CAT_NAMES[cat]}"
+    if cat == FULL_HOUSE:
+        return f"a full house, {plural} full"
+    if cat == QUADS:
+        return f"quad {plural}"
+    if cat == FIVE_KIND:
+        return f"five {plural}"
+    return f"a {CAT_NAMES[cat]}"
+
+
+class LegFloors(Constraint):
+    """The DSL's constraint (tdp/dsl.py): a target per leg, Leg i at least floors[i] =
+    (category, rank) = "a <cat> of <rank> or better" (rank None: any <cat>; None: no
+    floor), and optionally Leg 3 keeps the best category the 13 cards make. Every part
+    is a level floor, so the allowed settings are upward closed."""
+
+    def __init__(self, floors=(None, None, None), best_l3_cat=False):
+        super().__init__({}, best_l3_cat)
+        self.floors = tuple(None if f is None else (int(f[0]), None if f[1] is None else int(f[1]))
+                            for f in floors)
+
+    def levels(self):
+        """(3,) minimum level per leg (0 = no floor)."""
+        return np.array([0 if f is None else floor_level(*f) for f in self.floors], dtype=np.int64)
+
+    def __call__(self, l1, l2, l3):
+        ok = super().__call__(l1, l2, l3)
+        for leg, t in zip((l1, l2, l3), self.levels()):
+            if t > 0:
+                ok &= leg >= t
+        return ok
+
+    def __str__(self):
+        parts = ["Leg 3 is the best type of hand the 13 cards can make"] if self.best_l3_cat else []
+        parts += [f"Leg {i} is at least {floor_text(*f)}" for i, f in enumerate(self.floors, 1) if f is not None]
+        return " and ".join(parts)
+
+
 _ORDER_TEXT = {(3, 2, 1): "make Leg 3 as strong as possible, then Leg 2",
                (2, 1, 3): "use the lowest cards in Leg 3 that keep its type, make Leg 2 as strong as possible, then Leg 1",
                (1, 2, 3): "make Leg 1 as strong as possible, then Leg 2",
-               # orders used by the actions found in actions_generation (step 2e)
                (1, 3, 2): "make Leg 1 as strong as possible, then Leg 3, then Leg 2",
                (3, 1, 2): "make Leg 3 as strong as possible, then Leg 1, then Leg 2",
                (2, 3, 1): "make Leg 2 as strong as possible, then Leg 3, then Leg 1"}
+
+
+def _order_text(order, constraint):
+    # the (2, 1, 3) text above describes "Leg 3 cheap" (Leg 3 keeps its best type); without that, say it plainly
+    if order == (2, 1, 3) and not getattr(constraint, "best_l3_cat", False):
+        return "make Leg 2 as strong as possible, then Leg 1, then Leg 3"
+    return _ORDER_TEXT[order]
 
 
 class Exception_:
@@ -133,8 +254,8 @@ class Exception_:
     def __str__(self):
         cond = str(self.cond) or "such a setting exists"      # no tests: whenever the constraint can be met
         constraint = str(self.constraint)
-        then = (f"arrange so that {constraint}; within that, {_ORDER_TEXT[self.order]}" if constraint
-                else _ORDER_TEXT[self.order])
+        order = _order_text(self.order, self.constraint)
+        then = f"arrange so that {constraint}; within that, {order}" if constraint else order
         return f"{self.name}: IF {cond}, THEN {then}."
 
 

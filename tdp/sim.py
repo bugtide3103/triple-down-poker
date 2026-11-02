@@ -29,13 +29,17 @@ class BestResponse:
 
 
 def cdf_le(levels):
-    """F_i(x) = P(leg i <= x) per leg: the dealer's win table (ties go to the dealer)."""
+    """F_i(x) = P(leg i <= x) per leg: the dealer's win table (ties go to the dealer).
+    levels: (n, 3), or (n, k, 3) for k seats (all seats pooled)."""
+    levels = np.asarray(levels).reshape(-1, 3)
     n = len(levels)
     return np.stack([np.cumsum(np.bincount(levels[:, i], minlength=N_LEVELS)) / n for i in range(3)])
 
 
 def cdf_lt(levels):
-    """F_i(x^-) = P(leg i < x) per leg: the player's win table (must beat strictly)."""
+    """F_i(x^-) = P(leg i < x) per leg: the player's win table (must beat strictly).
+    levels: (n, 3), or (n, k, 3) for k seats (all seats pooled)."""
+    levels = np.asarray(levels).reshape(-1, 3)
     n = len(levels)
     out = []
     for i in range(3):
